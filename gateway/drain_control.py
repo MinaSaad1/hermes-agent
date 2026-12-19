@@ -101,7 +101,9 @@ RESTART_WAIT_WS_METHODS = frozenset({
     "approval.pending", "approval.received", "approval.respond", "clarify.respond", "clarify.lock",
     # The folded handshake a reconnecting interactive client opens with: it reads replay and applies
     # the connection's capabilities, what ``session.events.since`` above may already do in the wait.
-    "client.hello",
+    # ``client.capabilities`` is the same declaration unfolded (one seam: connection_capabilities.py):
+    # refused here, a client without the fold reads as one that cannot answer the parked prompt.
+    "client.hello", "client.capabilities",
 })
 
 
