@@ -3526,12 +3526,22 @@ def _prepare_same_provider_retry(
     )
     # Preserve per-request attribution headers (a profile's ``request_headers``) across the rebuilt-client
     # retry: dropping them would let a recovery retry silently lose capability gating (#60293).
-    if extra_headers:
-        retry_kwargs["extra_headers"] = dict(extra_headers)
+    _layer_caller_headers(retry_kwargs, extra_headers)
     retry_kwargs = reapply_repairs(retry_kwargs, repairs)  # a stripped field stays stripped
     if _is_anthropic_compat_endpoint(resolved_provider, retry_base):
         retry_kwargs["messages"] = _convert_openai_images_to_anthropic(retry_kwargs["messages"])
     return retry_client, retry_kwargs
+
+
+def _layer_caller_headers(kwargs: dict, extra_headers: Optional[dict]) -> None:
+    """Lay a caller's ``extra_headers`` over the ones ``_build_call_kwargs`` added. The caller wins per
+    header name (any casing), but the session-affinity headers the build added stay: CommandCode refuses
+    a request without its session id (#172231), OpenCode Go without ``x-opencode-session``."""
+    if not extra_headers:
+        return
+    caller = {str(k).lower() for k in extra_headers}
+    built = {k: v for k, v in (kwargs.get("extra_headers") or {}).items() if str(k).lower() not in caller}
+    kwargs["extra_headers"] = {**built, **extra_headers}
 
 
 class _ClassifiedAttempt(Exception):
@@ -7235,8 +7245,7 @@ def _prepare_aux_request(
         tools=tools, timeout=effective_timeout, extra_body=effective_extra_body,
         reasoning_config=reasoning_config, base_url=base_info or resolved_base_url, task=task,
         no_progress_timeout=no_progress_timeout)
-    if extra_headers:
-        kwargs["extra_headers"] = dict(extra_headers)
+    _layer_caller_headers(kwargs, extra_headers)
     # Convert image blocks for Anthropic-compatible endpoints (e.g. MiniMax)
     client_base = str(getattr(client, "base_url", "") or "")
     if _is_anthropic_compat_endpoint(request_provider, client_base):
